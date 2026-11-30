@@ -14,7 +14,7 @@ var _henchman_bag: Array[int] = []
 const CHARACTER_PATHS := [
 	"res://characters/hero_kai.tres",
 	"res://characters/hero_skinner.tres",
-	"res://characters/hero_diesel.tres",
+	"res://characters/hero_puxa_frango.tres",
 ]
 
 func _ready() -> void:

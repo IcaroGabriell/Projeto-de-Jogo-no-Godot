@@ -20,8 +20,44 @@ class_name CharacterData
 @export var portrait_path: String = ""
 @export var sprite_frame_size: Vector2i = Vector2i(168, 168)
 @export var sprite_scale: float = 0.45
+## Altura (px na tela) do conteudo do sprite. Usada p/ nome acima da cabeca e brilhos. 0 = 136 * sprite_scale.
+@export var sprite_height: float = 0.0
 @export var sprite_offset: Vector2 = Vector2(12, -69)
 @export var sprite_animations: Dictionary = {}
+## Projetil com sprite (opcional): tira horizontal de quadros (ex.: engrenagem do Puxa-Frango).
+@export var projectile_sprite_path: String = ""
+@export var projectile_sprite_frames: int = 1
+@export var projectile_sprite_size: int = 32
+@export var projectile_sprite_scale: float = 1.0
+## Ajustes extras do projetil (opcionais; padrao = comportamento antigo).
+@export var projectile_origin: Vector2 = Vector2(20, -26)   ## de onde sai o projetil (lado de frente, a partir dos pes)
+@export var projectile_spawn_delay: float = 0.0              ## atraso (s) para sincronizar com o braco esticando
+@export var projectile_hit_radius: float = 0.0               ## 0 = raio padrao da cena
+@export var projectile_trail: bool = false                   ## rastro luminoso atras do projetil
+
+@export_category("Tamanho e efeitos de combate (opcional)")
+## Multiplicador de hitbox/hurtbox/sombra/etiqueta de nome quando o sprite do heroi e ampliado.
+@export var combat_scale: float = 1.0
+## Efeito visual no soco (rastro, onda de choque, faiscas) e no impacto.
+@export var punch_fx: bool = false
+@export var punch_fx_offset: Vector2 = Vector2(48, -62)      ## posicao do punho, a partir dos pes (lado de frente)
+
+@export_category("Corrida e vitoria (opcional)")
+## Depois de andar `sprint_after` segundos seguidos, a velocidade e multiplicada por `sprint_speed_mult`
+## e um sprite de efeito (vento/poeira) aparece atras do heroi. 0 = desligado.
+@export var sprint_after: float = 0.0
+@export var sprint_speed_mult: float = 1.3
+@export var sprint_fx_path: String = ""
+@export var sprint_fx_frames: int = 4
+@export var sprint_fx_frame_size: Vector2i = Vector2i(96, 64)
+@export var sprint_fx_offset: Vector2 = Vector2(-52, -34)    ## atras do heroi (lado de tras = X negativo)
+## Comemoracao ao derrotar o chefao (pulinhos com brilhos).
+@export var victory_pose: bool = false
+
+@export_category("Item de vida (opcional)")
+## Se informado, o item que restaura vida usa este sprite em vez da cruz verde (ex.: queijo do Skinner).
+@export var health_pack_sprite_path: String = ""
+@export var health_pack_sprite_scale: float = 1.0
 
 @export_category("Sprites dos inimigos e do chefao (opcional)")
 ## Cada capanga e um Dictionary:

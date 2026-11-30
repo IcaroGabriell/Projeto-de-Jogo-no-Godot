@@ -18,6 +18,20 @@ extends RefCounted
 
 const FALLBACK_ANIM := &"idle"
 
+## Carrega uma textura mesmo que o editor ainda nao a tenha importado (le o PNG direto).
+static func load_texture(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if ResourceLoader.exists(path):
+		var t := load(path) as Texture2D
+		if t != null:
+			return t
+	if FileAccess.file_exists(path):
+		var img := Image.load_from_file(path)
+		if img != null and not img.is_empty():
+			return ImageTexture.create_from_image(img)
+	return null
+
 ## Aplica a aparencia a um AnimatedSprite2D e devolve a escala base.
 static func apply(sprite: AnimatedSprite2D, frames: SpriteFrames, fallback_tex: Texture2D, target_height: float) -> Vector2:
 	if frames == null and fallback_tex != null:

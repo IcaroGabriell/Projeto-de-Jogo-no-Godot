@@ -16,7 +16,7 @@ signal health_updated(current: float, max_health: float)
 @export var melee_damage: float = 14.0
 @export var projectile_damage: float = 10.0
 @export var attack_range: float = 54.0
-@export var chase_range: float = 520.0
+@export var chase_range: float = 900.0
 @export var attack_cooldown: float = 1.5
 
 var depth_min: float = -1000.0
@@ -46,9 +46,14 @@ var pattern_index: int = 0
 # Verdadeiro quando o chefao usa sprites animados em vez dos poligonos.
 var uses_sprite: bool = false
 
+# Quanto o chefao foi ampliado em relacao ao tamanho original (1.0 = sem ampliacao).
+var reach_scale: float = 1.0
+
 func _ready() -> void:
 	add_to_group("enemy")
 	add_to_group("boss")
+	# Colide com o jogador (camada 2) e com outros corpos de inimigos (camada 3).
+	collision_mask |= 2 | 4
 	health.setup(max_health)
 	health.died.connect(_on_died)
 	health.health_changed.connect(func(c, m): health_updated.emit(c, m))
@@ -85,20 +90,36 @@ func configure_sprites(sprite_set: Dictionary, frame_size: Vector2i) -> void:
 	body_polygon.visible = false
 	head_polygon.visible = false
 	uses_sprite = true
+	# "reach_scale" (opcional): ampliacao em relacao ao tamanho original. Alcance dos golpes,
+	# hurtbox, sombra, ponto de saida do projetil e nome acima da cabeca acompanham.
+	reach_scale = float(sprite_set.get("reach_scale", 1.0))
+	attack_range *= reach_scale
+	$Visuals/AttackPivot.scale = Vector2.ONE * reach_scale
 	# Hurtbox acompanha a altura do sprite (conteudo do quadro: ~136 px).
-	var h: float = 136.0 * sc
+	var h: float = float(sprite_set.get("height", 136.0 * sc))
+	var body_shape := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if body_shape and body_shape.shape is RectangleShape2D:
+		var brect := (body_shape.shape as RectangleShape2D).duplicate() as RectangleShape2D
+		brect.size = Vector2(34.0 * reach_scale, 24.0 * reach_scale * 0.8)
+		body_shape.shape = brect
+		body_shape.position = Vector2(0, -10.0 * reach_scale * 0.8)
 	var hurt_shape := hurtbox.get_node_or_null("CollisionShape2D") as CollisionShape2D
 	if hurt_shape and hurt_shape.shape is RectangleShape2D:
 		var rect := (hurt_shape.shape as RectangleShape2D).duplicate() as RectangleShape2D
-		rect.size = Vector2(44, h)
+		rect.size = Vector2(44 * reach_scale, h)
 		hurt_shape.shape = rect
 		hurt_shape.position = Vector2(0, -h * 0.5)
 	var shadow_node := get_node_or_null("Shadow") as Polygon2D
 	if shadow_node:
 		var wide := PackedVector2Array()
 		for pt in shadow_node.polygon:
-			wide.append(Vector2(pt.x * 1.25, pt.y * 1.1))
+			wide.append(Vector2(pt.x * 1.25 * reach_scale, pt.y * 1.1 * reach_scale))
 		shadow_node.polygon = wide
+	if not is_equal_approx(reach_scale, 1.0):
+		name_label.offset_left = -110.0
+		name_label.offset_right = 110.0
+		name_label.offset_bottom = -h - 14.0
+		name_label.offset_top = name_label.offset_bottom - 22.0
 	if frames.has_animation("idle"):
 		sprite.play("idle")
 
@@ -157,20 +178,30 @@ func _physics_process(delta: float) -> void:
 		State.ATTACK_RANGED, State.HURT:
 			velocity = Vector2.ZERO
 		_:
-			var dist := global_position.distance_to(target.global_position)
-			if dist <= attack_range and attack_timer <= 0.0:
+			var to_target: Vector2 = target.global_position - global_position
+			var dist := to_target.length()
+			if absf(to_target.x) > 4.0:
+				visuals.scale.x = (1.0 if to_target.x >= 0.0 else -1.0) * abs(visuals.scale.x)
+			if absf(to_target.x) <= attack_range and absf(to_target.y) <= 22.0 and attack_timer <= 0.0:
 				_choose_attack(true)
-			elif dist <= chase_range and attack_timer <= 0.0 and randf() < 0.006:
+			elif dist <= chase_range and dist > attack_range * 2.0 and attack_timer <= 0.0 and randf() < 0.006:
 				_choose_attack(false)
 			elif dist <= chase_range:
 				state = State.CHASE
-				var dir := (target.global_position - global_position).normalized()
-				velocity = dir * move_speed
-				if dir.x != 0.0:
-					visuals.scale.x = (1.0 if dir.x >= 0.0 else -1.0) * abs(visuals.scale.x)
+				# Aproxima por um ponto ao lado do jogador (mesma profundidade), sem empurra-lo.
+				var side: float = sign(global_position.x - target.global_position.x)
+				if side == 0.0:
+					side = 1.0
+				var slot: Vector2 = target.global_position + Vector2(side * attack_range * 0.7, 0.0)
+				var to_slot: Vector2 = slot - global_position
+				var desired := Vector2.ZERO
+				if to_slot.length() > 6.0 and not (attack_timer > 0.0 and absf(to_target.x) < attack_range):
+					var boost: float = 1.0 + clampf((dist - 250.0) / 500.0, 0.0, 0.4)
+					desired = to_slot.normalized() * move_speed * boost
+				velocity = velocity.move_toward(desired, move_speed * 8.0 * delta)
 			else:
 				state = State.IDLE
-				velocity = Vector2.ZERO
+				velocity = velocity.move_toward(Vector2.ZERO, move_speed * 8.0 * delta)
 
 	move_and_slide()
 	position.y = clamp(position.y, depth_min, depth_max)
@@ -194,8 +225,9 @@ func _start_melee() -> void:
 	var dir: float = sign(target.global_position.x - global_position.x)
 	if dir == 0.0:
 		dir = 1.0
-	var base_x: float = abs(hitbox.position.x)
-	hitbox.position.x = base_x * dir
+	# Vira o desenho para o alvo; a hitbox (X positivo local) acompanha o espelhamento.
+	visuals.scale.x = dir * abs(visuals.scale.x)
+	hitbox.position.x = abs(hitbox.position.x)
 
 func _start_ranged() -> void:
 	state = State.ATTACK_RANGED
@@ -204,10 +236,11 @@ func _start_ranged() -> void:
 	var dir: float = sign(target.global_position.x - global_position.x)
 	if dir == 0.0:
 		dir = 1.0
+	visuals.scale.x = dir * abs(visuals.scale.x)
 	if get_parent():
 		var proj = PROJECTILE_SCENE.instantiate()
 		get_parent().add_child(proj)
-		proj.global_position = global_position + Vector2(22.0 * dir, -26.0)
+		proj.global_position = global_position + Vector2(22.0 * dir, -26.0) * reach_scale
 		proj.setup(dir, projectile_damage, PLAYER_HURTBOX_LAYER_BIT)
 	await get_tree().create_timer(0.35).timeout
 	if state == State.ATTACK_RANGED:
@@ -225,6 +258,7 @@ func _on_hit_received(_amount: float, _knockback_x: float) -> void:
 func _on_died() -> void:
 	state = State.DEAD
 	set_physics_process(false)
+	set_deferred("collision_layer", 0)
 	if uses_sprite and sprite.sprite_frames.has_animation("hurt"):
 		sprite.play("hurt")
 	died.emit()

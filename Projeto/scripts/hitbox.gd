@@ -4,6 +4,9 @@ class_name Hitbox
 ## Componente de area de ataque. Ative durante uma janela de tempo
 ## curta para causar dano a qualquer Hurtbox que esteja dentro dela.
 
+## Emitido depois que o golpe acerta uma Hurtbox (usado para efeitos de impacto).
+signal hit_landed(hurtbox: Hurtbox)
+
 @export var damage: float = 10.0
 @export var knockback: float = 180.0
 @export var active: bool = false
@@ -38,3 +41,4 @@ func _on_area_entered(area: Area2D) -> void:
 			if dir == 0.0:
 				dir = 1.0
 		hurtbox.receive_hit(damage, dir * knockback)
+		hit_landed.emit(hurtbox)

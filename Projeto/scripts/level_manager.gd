@@ -83,6 +83,9 @@ func _setup_enemies() -> void:
 				if not henchman.is_empty():
 					enemy.configure_sprites(henchman, data.enemy_sprite_frame_size)
 			enemy.health_pack_scene = HEALTH_PACK_SCENE
+			if data and data.health_pack_sprite_path != "":
+				enemy.health_pack_sprite_path = data.health_pack_sprite_path
+				enemy.health_pack_sprite_scale = data.health_pack_sprite_scale
 			enemy.died.connect(_on_enemy_died)
 	hud.update_enemy_count(enemies_remaining)
 	if enemies_remaining <= 0:
@@ -121,7 +124,11 @@ func _on_exit_reached() -> void:
 
 func _on_boss_died() -> void:
 	hud.show_message("Chefao derrotado!")
-	await get_tree().create_timer(1.6).timeout
+	var wait: float = 1.6
+	if player and is_instance_valid(player) and player.character_data and player.character_data.victory_pose:
+		player.celebrate()
+		wait = 2.6
+	await get_tree().create_timer(wait).timeout
 	TransitionManager.change_scene("res://scenes/victory.tscn")
 
 func _on_player_died() -> void:
